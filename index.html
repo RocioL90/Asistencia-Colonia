@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Asistencia Colonia</title>
+<meta name="claude:search" content="Aplicación para celular donde el coordinador de una colonia de verano registra cada día la asistencia de los profesores (presente, tarde, ausente), anota quién suple y obtiene un resumen mensual por profesor. Parecida a una planilla de asistencia o control de presentismo. Diseño simple con pestañas.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d6b5a">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f5f6f4;--card:#fff;--tx:#1b2320;--mut:#66726d;--bd:#dde3df;--pri:#1d6b5a;--onpri:#fff;
+--P:#1f8a4c;--T:#c47f00;--A:#c0392b;--Pb:#e3f4ea;--Tb:#fdf1d8;--Ab:#fbe4e1;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a18;--card:#1e2623;--tx:#e8eeea;--mut:#98a5a0;--bd:#2f3a36;--pri:#3fb398;--onpri:#06231c;
+--P:#4cc47f;--T:#e8aa2e;--A:#ee6f60;--Pb:#1a3326;--Tb:#3a2f14;--Ab:#3b1d19;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141a18;--card:#1e2623;--tx:#e8eeea;--mut:#98a5a0;--bd:#2f3a36;--pri:#3fb398;--onpri:#06231c;--P:#4cc47f;--T:#e8aa2e;--A:#ee6f60;--Pb:#1a3326;--Tb:#3a2f14;--Ab:#3b1d19;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:76px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+main{max-width:640px;margin:0 auto;padding:12px}
+h1{font-size:1.15rem;margin:4px 0 12px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:disabled{opacity:.35}
+button.pri{background:var(--pri);color:var(--onpri);border-color:var(--pri);font-weight:600}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:10px;min-height:44px}
+textarea{min-height:110px;font:13px/1.35 ui-monospace,Menlo,monospace}
+.nav{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.nav>div{flex:1;text-align:center}.nav b{display:block;text-transform:capitalize}
+small,.mut{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:10px 0}
+.nm{font-weight:600;margin-bottom:8px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg button{font-weight:600}
+.seg .P.on{background:var(--Pb);border-color:var(--P);color:var(--P)}
+.seg .T.on{background:var(--Tb);border-color:var(--T);color:var(--T)}
+.seg .A.on{background:var(--Ab);border-color:var(--A);color:var(--A)}
+label{display:block;margin-top:8px;font-size:.88rem;color:var(--mut)}
+label.ck{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--tx);font-size:1rem}
+label.ck input{width:22px;height:22px}
+.row{display:flex;gap:8px;margin:8px 0}.row>*:first-child{flex:1}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{padding:9px 6px;text-align:center;border-bottom:1px solid var(--bd);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+tr.sel td{background:var(--Pb)}
+td.P{color:var(--P)}td.T{color:var(--T)}td.A{color:var(--A)}
+.chip{display:inline-block;border-radius:99px;padding:1px 9px;font-size:.8rem;font-weight:600}
+.chip.T{background:var(--Tb);color:var(--T)}.chip.A{background:var(--Ab);color:var(--A)}
+.det{padding:8px 0;border-bottom:1px solid var(--bd)}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+.tabs button{border:0;border-radius:0;background:none;min-height:56px;color:var(--mut);font-weight:600}
+.tabs button.on{color:var(--pri)}
+.empty{text-align:center;padding:28px 12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav class="tabs" id="tabs"></nav>
+<script>
+const START='2026-12-21',END='2027-02-26',HOL=['2026-12-24','2026-12-25','2026-12-31','2027-01-01'];
+const KEY='colonia-asistencia-v1';
+let D={teachers:[],rec:{}};
+try{const s=localStorage.getItem(KEY);if(s)D=JSON.parse(s)}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const isWork=s=>{if(s<START||s>END||HOL.includes(s))return false;const w=parse(s).getDay();return w>0&&w<6};
+const WD=[];for(let d=parse(START);iso(d)<=END;d.setDate(d.getDate()+1)){if(isWork(iso(d)))WD.push(iso(d))}
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>parse(s).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'});
+const fmtS=s=>parse(s).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'numeric'});
+const MONTHS=[['2026-12','Diciembre 2026'],['2027-01','Enero 2027'],['2027-02','Febrero 2027']];
+const LBL={P:'Presente',T:'Tarde',A:'Ausente'};
+function nearest(s){return WD.find(d=>d>=s)||WD[WD.length-1]}
+let tab='hoy',cur=nearest(iso(new Date())),mon=cur.slice(0,7),sel=null,delId=null,msg='';
+
+function hoy(){
+  const i=WD.indexOf(cur),rc=D.rec[cur]||{};
+  let h=`<div class="nav"><button data-act="prev" ${i<=0?'disabled':''} aria-label="Día anterior">‹</button><div><b>${esc(fmt(cur))}</b><small>Día ${i+1} de ${WD.length}</small></div><button data-act="next" ${i>=WD.length-1?'disabled':''} aria-label="Día siguiente">›</button></div>`;
+  h+=`<input type="date" min="${START}" max="${END}" value="${cur}" data-act="goto" aria-label="Ir a una fecha"><small class="mut">Lunes a viernes; sin feriados 24/12, 25/12, 31/12 y 1/1.</small>`;
+  if(!D.teachers.length)return h+`<div class="empty">Todavía no cargaste profesores.<br><br><button class="pri" data-act="tab" data-v="prof">Cargar profesores</button></div>`;
+  const c={P:0,T:0,A:0};D.teachers.forEach(t=>{const r=rc[t.id];if(r)c[r.s]++});
+  h+=`<p class="mut">Presentes ${c.P} · Tarde ${c.T} · Ausentes ${c.A} · Sin cargar ${D.teachers.length-c.P-c.T-c.A}</p>`;
+  h+=D.teachers.map(t=>{const r=rc[t.id]||{};
+    return `<div class="card"><div class="nm">${esc(t.name)}</div><div class="seg">`+
+    ['P','T','A'].map(k=>`<button class="${k} ${r.s===k?'on':''}" data-act="st" data-t="${t.id}" data-v="${k}">${LBL[k]}</button>`).join('')+`</div>`+
+    (r.s==='T'?`<label>Minutos de demora<input type="number" inputmode="numeric" min="0" value="${esc(r.min)}" data-f="min" data-t="${t.id}"></label>`:'')+
+    (r.s==='A'?`<label class="ck"><input type="checkbox" ${r.j?'checked':''} data-f="j" data-t="${t.id}">Falta justificada</label><label>Lo suple<input type="text" placeholder="Nombre de quien suple (si hay)" value="${esc(r.sub)}" data-f="sub" data-t="${t.id}"></label>`:'')+
+    (r.s==='T'||r.s==='A'?`<label>Nota<input type="text" placeholder="Opcional" value="${esc(r.note)}" data-f="note" data-t="${t.id}"></label>`:'')+`</div>`}).join('');
+  h+=`<button class="pri" style="width:100%" data-act="all">Marcar todos como presentes</button>`;
+  return h;
+}
+
+function stats(mk){
+  const days=WD.filter(d=>d.startsWith(mk)),today=iso(new Date());
+  return D.teachers.map(t=>{const o={t,p:0,l:0,min:0,a:0,aj:0,sub:0,nc:0,det:[]};
+    days.forEach(d=>{const r=(D.rec[d]||{})[t.id];
+      if(!r){if(d<=today)o.nc++;return}
+      if(r.s==='P')o.p++;
+      else if(r.s==='T'){o.l++;o.min+=+r.min||0;o.det.push([d,r])}
+      else if(r.s==='A'){o.a++;if(r.j)o.aj++;if(r.sub)o.sub++;o.det.push([d,r])}});
+    return o});
+}
+function detLine(d,r){
+  if(r.s==='T')return `${fmtS(d)} · Tarde${r.min?' ('+r.min+' min)':''}${r.note?' · '+r.note:''}`;
+  return `${fmtS(d)} · Ausente${r.j?' (justificada)':' (injustificada)'}${r.sub?' · Suple: '+r.sub:''}${r.note?' · '+r.note:''}`;
+}
+function summaryText(mk){
+  const lbl=MONTHS.find(m=>m[0]===mk)[1];let t='RESUMEN '+lbl.toUpperCase()+'\n';
+  stats(mk).forEach(o=>{t+=`\n${o.t.name}: ${o.p} presentes, ${o.l} tardes (${o.min} min), ${o.a} ausencias (${o.aj} justificadas, ${o.a-o.aj} injustificadas), ${o.sub} suplidas`+(o.nc?`, ${o.nc} días sin cargar`:'')+'\n';
+    o.det.forEach(([d,r])=>{t+='  - '+detLine(d,r)+'\n'})});
+  return t;
+}
+function resumen(){
+  let h=`<select data-act="mon" aria-label="Mes">${MONTHS.map(m=>`<option value="${m[0]}" ${m[0]===mon?'selected':''}>${m[1]}</option>`).join('')}</select>`;
+  if(!D.teachers.length)return h+`<div class="empty">Cargá profesores para ver el resumen.</div>`;
+  const st=stats(mon);
+  h+=`<div class="card tbl"><table><tr><th>Profesor</th><th>Pres.</th><th>Tarde</th><th>Aus.</th><th>Suple</th></tr>`+
+    st.map(o=>`<tr data-act="sel" data-t="${o.t.id}" class="${sel===o.t.id?'sel':''}"><td>${esc(o.t.name)}${o.nc?`<br><small>${o.nc} sin cargar</small>`:''}</td><td class="P">${o.p}</td><td class="T">${o.l}</td><td class="A">${o.a}</td><td>${o.sub}</td></tr>`).join('')+`</table></div>`;
+  const o=st.find(x=>x.t.id===sel);
+  if(o){h+=`<div class="card"><div class="nm">${esc(o.t.name)}</div><p class="mut">Tarde: ${o.l} (${o.min} min en total) · Ausencias: ${o.a} (${o.aj} justificadas, ${o.a-o.aj} injustificadas)</p>`+
+    (o.det.length?o.det.map(([d,r])=>`<div class="det"><span class="chip ${r.s}">${LBL[r.s]}</span> ${esc(detLine(d,r))}</div>`).join(''):'<p class="mut">Sin llegadas tarde ni ausencias.</p>')+`</div>`}
+  else h+=`<p class="mut">Tocá un profesor para ver el detalle.</p>`;
+  h+=`<textarea id="out" readonly>${esc(summaryText(mon))}</textarea><div class="row"><button class="pri" data-act="copy" data-src="out">Copiar resumen</button></div><small>Pegalo en WhatsApp, mail o donde lo necesites.</small>`;
+  return h;
+}
+
+function prof(){
+  let h=`<div class="row"><input type="text" id="newt" placeholder="Nombre del profesor/a"><button class="pri" data-act="addT">Agregar</button></div>`;
+  h+=D.teachers.length?D.teachers.map(t=>`<div class="card row" style="align-items:center;margin:8px 0"><span>${esc(t.name)}</span><button data-act="delT" data-t="${t.id}" ${delId===t.id?'style="color:var(--A);border-color:var(--A)"':''}>${delId===t.id?'¿Seguro?':'Quitar'}</button></div>`).join(''):'<div class="empty">Agregá a los profesores de la colonia.</div>';
+  h+=`<h1 style="margin-top:22px">Respaldo de datos</h1><p class="mut">Los datos quedan guardados en este celular. Copiá el respaldo de vez en cuando y guardalo (por ejemplo, enviándotelo por mail).</p><textarea id="bk" placeholder="Acá aparece el respaldo; para restaurar, pegalo y tocá Restaurar">${esc(msg)}</textarea>
+  <div class="row"><button data-act="mkbk">Generar respaldo</button><button data-act="copy" data-src="bk">Copiar</button><button data-act="rest">Restaurar</button></div><small id="st"></small>`;
+  return h;
+}
+
+function render(){
+  const f=document.activeElement&&document.activeElement.id;
+  $app.innerHTML=tab==='hoy'?hoy():tab==='res'?resumen():prof();
+  $tabs.innerHTML=[['hoy','Hoy'],['res','Resumen'],['prof','Profesores']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tab" data-v="${k}">${l}</button>`).join('');
+  if(f==='newt'){const n=document.getElementById('newt');if(n)n.focus()}
+}
+const $app=document.getElementById('app'),$tabs=document.getElementById('tabs');
+function note(t){const s=document.getElementById('st');if(s)s.textContent=t}
+async function copy(id){const el=document.getElementById(id);if(!el)return;
+  try{await navigator.clipboard.writeText(el.value);note('Copiado.')}catch(e){el.removeAttribute('readonly');el.focus();el.select();note('Seleccioná el texto y copialo con el menú del teléfono.')}}
+function addTeacher(){const i=document.getElementById('newt'),n=i.value.trim();if(!n)return;
+  D.teachers.push({id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:n});save();render()}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT'||b.tagName==='SELECT')return;
+  const a=b.dataset.act,t=b.dataset.t,i=WD.indexOf(cur);
+  if(a==='tab'){tab=b.dataset.v;delId=null;window.scrollTo(0,0)}
+  else if(a==='prev'&&i>0)cur=WD[i-1];
+  else if(a==='next'&&i<WD.length-1)cur=WD[i+1];
+  else if(a==='st'){const day=D.rec[cur]=D.rec[cur]||{};
+    if(day[t]&&day[t].s===b.dataset.v)delete day[t];else day[t]={s:b.dataset.v};save()}
+  else if(a==='all'){const day=D.rec[cur]=D.rec[cur]||{};D.teachers.forEach(x=>{if(!day[x.id])day[x.id]={s:'P'}});save()}
+  else if(a==='sel')sel=sel===t?null:t;
+  else if(a==='addT'){addTeacher();return}
+  else if(a==='delT'){if(delId===t){D.teachers=D.teachers.filter(x=>x.id!==t);save();delId=null}else{delId=t}}
+  else if(a==='copy'){copy(b.dataset.src);return}
+  else if(a==='mkbk'){msg=JSON.stringify(D);render();document.getElementById('bk').select();note('Respaldo generado. Copialo y guardalo.');return}
+  else if(a==='rest'){const v=document.getElementById('bk').value.trim();
+    try{const o=JSON.parse(v);if(!o||!Array.isArray(o.teachers)||typeof o.rec!=='object')throw 0;
+      if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='¿Reemplazar todo?';return}
+      D=o;save();msg='';render();note('Datos restaurados.');return}catch(x){note('El texto pegado no es un respaldo válido.');return}}
+  render();
+});
+document.addEventListener('change',e=>{
+  const el=e.target,a=el.dataset.act,f=el.dataset.f;
+  if(a==='goto'){if(el.value){cur=nearest(el.value);render()}}
+  else if(a==='mon'){mon=el.value;sel=null;render()}
+  else if(f){const r=(D.rec[cur]||{})[el.dataset.t];if(!r)return;r[f]=el.type==='checkbox'?el.checked:el.value.trim();save()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='newt')addTeacher()});
+render();
+</script>
+</body>
+</html>
