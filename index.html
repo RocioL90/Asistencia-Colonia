@@ -63,6 +63,17 @@ const START='2026-12-21',END='2027-02-26',HOL=['2026-12-24','2026-12-25','2026-1
 const KEY='colonia-asistencia-v1';
 let D={teachers:[],rec:{}};
 try{const s=localStorage.getItem(KEY);if(s)D=JSON.parse(s)}catch(e){}
+const tm=x=>{if(!x)return null;const [h,m]=x.split(':').map(Number);return h*60+m};
+const hh=m=>Math.floor(m/60)+' h'+(m%60?' '+String(m%60).padStart(2,'0')+' min':'');
+const hc=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+function mins(t,r){
+  if(!r||(r.s!=='P'&&r.s!=='T'))return 0;
+  const a=r.otro?tm(r.hi):tm(t.ini),b=r.otro?tm(r.hf):tm(t.fin);
+  if(a==null||b==null||b<=a)return 0;
+  let m=b-a;if(!r.otro&&r.s==='T')m-=Math.min(+r.min||0,m);
+  return m;
+}
+function totalMins(t){return Object.keys(D.rec).reduce((a,d)=>a+mins(t,(D.rec[d]||{})[t.id]),0)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -81,6 +92,8 @@ function hrBlock(t,r){
   const sc=t.ini&&t.fin?t.ini+' a '+t.fin:'';
   let h=`<label class="ck"><input type="checkbox" ${r.otro?'':'checked'} data-f="otro" data-t="${t.id}">${sc?'Hizo su horario ('+sc+')':'Hizo su horario habitual'}</label>`;
   if(r.otro)h+=`<div class="hr"><label>Entró<input type="time" value="${esc(r.hi)}" data-f="hi" data-t="${t.id}"></label><label>Salió<input type="time" value="${esc(r.hf)}" data-f="hf" data-t="${t.id}"></label></div>`;
+  const m=mins(t,r);
+  h+=`<div class="sch" style="margin:8px 0 0">${m?'Horas del día: <b>'+hh(m)+'</b>':(r.otro||sc?'Horas del día: 0 h (revisá los horarios)':'Cargá el horario del profesor para contar horas')}</div>`;
   return h;
 }
 function hoy(){
@@ -103,11 +116,11 @@ function hoy(){
 
 function stats(mk){
   const days=WD.filter(d=>d.startsWith(mk)),today=iso(new Date());
-  return D.teachers.map(t=>{const o={t,p:0,l:0,min:0,a:0,aj:0,sub:0,nc:0,dif:0,det:[]};
+  return D.teachers.map(t=>{const o={t,p:0,l:0,min:0,a:0,aj:0,sub:0,nc:0,dif:0,hm:0,det:[]};
     days.forEach(d=>{const r=(D.rec[d]||{})[t.id];
       if(!r){if(d<=today)o.nc++;return}
-      if(r.s==='P'){o.p++;if(r.otro){o.dif++;o.det.push([d,r])}}
-      else if(r.s==='T'){o.l++;o.min+=+r.min||0;if(r.otro)o.dif++;o.det.push([d,r])}
+      if(r.s==='P'){o.p++;o.hm+=mins(t,r);if(r.otro){o.dif++;o.det.push([d,r])}}
+      else if(r.s==='T'){o.l++;o.hm+=mins(t,r);o.min+=+r.min||0;if(r.otro)o.dif++;o.det.push([d,r])}
       else if(r.s==='A'){o.a++;if(r.j)o.aj++;if(r.sub)o.sub++;o.det.push([d,r])}});
     return o});
 }
@@ -119,7 +132,7 @@ function detLine(d,r){
 }
 function summaryText(mk){
   const lbl=MONTHS.find(m=>m[0]===mk)[1];let t='RESUMEN '+lbl.toUpperCase()+'\n';
-  stats(mk).forEach(o=>{t+=`\n${o.t.name}: ${o.p} presentes, ${o.l} tardes (${o.min} min), ${o.a} ausencias (${o.aj} justificadas, ${o.a-o.aj} injustificadas), ${o.sub} suplidas${o.dif?', '+o.dif+' con horario distinto':''}`+(o.nc?`, ${o.nc} días sin cargar`:'')+'\n';
+  stats(mk).forEach(o=>{t+=`\n${o.t.name}: ${o.p} presentes, ${o.l} tardes (${o.min} min), ${o.a} ausencias (${o.aj} justificadas, ${o.a-o.aj} injustificadas), ${o.sub} suplidas, ${hh(o.hm)} trabajadas${o.dif?', '+o.dif+' con horario distinto':''}`+(o.nc?`, ${o.nc} días sin cargar`:'')+'\n';
     o.det.forEach(([d,r])=>{t+='  - '+detLine(d,r)+'\n'})});
   return t;
 }
@@ -127,10 +140,10 @@ function resumen(){
   let h=`<select data-act="mon" aria-label="Mes">${MONTHS.map(m=>`<option value="${m[0]}" ${m[0]===mon?'selected':''}>${m[1]}</option>`).join('')}</select>`;
   if(!D.teachers.length)return h+`<div class="empty">Cargá profesores para ver el resumen.</div>`;
   const st=stats(mon);
-  h+=`<div class="card tbl"><table><tr><th>Profesor</th><th>Pres.</th><th>Tarde</th><th>Aus.</th><th>Suple</th></tr>`+
-    st.map(o=>`<tr data-act="sel" data-t="${o.t.id}" class="${sel===o.t.id?'sel':''}"><td>${esc(o.t.name)}${o.nc?`<br><small>${o.nc} sin cargar</small>`:''}</td><td class="P">${o.p}</td><td class="T">${o.l}</td><td class="A">${o.a}</td><td>${o.sub}</td></tr>`).join('')+`</table></div>`;
+  h+=`<div class="card tbl"><table><tr><th>Profesor</th><th>Pres.</th><th>Tarde</th><th>Aus.</th><th>Suple</th><th>Horas</th></tr>`+
+    st.map(o=>`<tr data-act="sel" data-t="${o.t.id}" class="${sel===o.t.id?'sel':''}"><td>${esc(o.t.name)}${o.nc?`<br><small>${o.nc} sin cargar</small>`:''}</td><td class="P">${o.p}</td><td class="T">${o.l}</td><td class="A">${o.a}</td><td>${o.sub}</td><td>${hc(o.hm)}</td></tr>`).join('')+`</table></div>`;
   const o=st.find(x=>x.t.id===sel);
-  if(o){h+=`<div class="card"><div class="nm">${esc(o.t.name)}</div><p class="mut">Tarde: ${o.l} (${o.min} min en total) · Ausencias: ${o.a} (${o.aj} justificadas, ${o.a-o.aj} injustificadas)${o.dif?' · Horario distinto: '+o.dif+(o.dif===1?' día':' días'):''}</p>`+
+  if(o){h+=`<div class="card"><div class="nm">${esc(o.t.name)}</div><p class="mut">Tarde: ${o.l} (${o.min} min en total) · Ausencias: ${o.a} (${o.aj} justificadas, ${o.a-o.aj} injustificadas)${o.dif?' · Horario distinto: '+o.dif+(o.dif===1?' día':' días'):''}</p><p><b>Horas trabajadas en el mes: ${hh(o.hm)}</b><br><small>Total de la colonia hasta ahora: ${hh(totalMins(o.t))}</small>${o.t.ini&&o.t.fin?'':'<br><small>Falta cargar su horario en Profesores: los días con horario habitual no suman horas.</small>'}</p>`+
     (o.det.length?o.det.map(([d,r])=>`<div class="det"><span class="chip ${r.s}">${LBL[r.s]}</span> ${esc(detLine(d,r))}</div>`).join(''):'<p class="mut">Sin llegadas tarde, ausencias ni cambios de horario.</p>')+`</div>`}
   else h+=`<p class="mut">Tocá un profesor para ver el detalle.</p>`;
   h+=`<textarea id="out" readonly>${esc(summaryText(mon))}</textarea><div class="row"><button class="pri" data-act="copy" data-src="out">Copiar resumen</button></div><small>Pegalo en WhatsApp, mail o donde lo necesites.</small>`;
@@ -185,7 +198,7 @@ document.addEventListener('change',e=>{
   else if(el.dataset.tf){const t=D.teachers.find(x=>x.id===el.dataset.t);if(t){t[el.dataset.tf]=el.value;save()}}
   else if(f==='otro'){const r=(D.rec[cur]||{})[el.dataset.t],t=D.teachers.find(x=>x.id===el.dataset.t);if(!r||!t)return;
     r.otro=!el.checked;if(r.otro){r.hi=r.hi||t.ini||'';r.hf=r.hf||t.fin||''}else{delete r.hi;delete r.hf}save();render()}
-  else if(f){const r=(D.rec[cur]||{})[el.dataset.t];if(!r)return;r[f]=el.type==='checkbox'?el.checked:el.value.trim();save()}
+  else if(f){const r=(D.rec[cur]||{})[el.dataset.t];if(!r)return;r[f]=el.type==='checkbox'?el.checked:el.value.trim();save();if(f==='min'||f==='hi'||f==='hf')render()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='newt')addTeacher()});
 render();
